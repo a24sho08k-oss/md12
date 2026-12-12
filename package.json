@@ -1,0 +1,21 @@
+{
+  "name": "whatsapp-md-bot",
+  "version": "1.0.0",
+  "description": "WhatsApp Multi-Device bot with pairing-code login, ready for Render",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "baileys": "7.2.1",
+    "express": "^4.22.3",
+    "node-webpmux": "^3.2.1",
+    "pino": "^9.14.0",
+    "sharp": "^0.35.6"
+  }
+}

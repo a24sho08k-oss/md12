@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>WhatsApp Bot Pairing</title>
+<style>
+  :root {
+    --bg: #f4f6f4; --card: #ffffff; --ink: #14201a; --muted: #5d6b63; --line: #dfe6e1;
+    --brand: #128c4a; --brand-ink: #ffffff; --warn: #b3261e; --code-bg: #eaf6ee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1511; --card: #16201a; --ink: #e8f1ec; --muted: #93a39a; --line: #263229; --brand: #2fb36b; --brand-ink: #06150d; --warn: #ff8a80; --code-bg: #12281b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: .92rem; }
+  .pill { display: inline-block; font-size: .75rem; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); margin-bottom: 14px; }
+  .pill.ok { color: var(--brand); border-color: var(--brand); }
+  label { display: block; font-weight: 600; font-size: .9rem; margin: 14px 0 6px; }
+  input { width: 100%; padding: 12px 14px; font-size: 1rem; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 10px; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  small { color: var(--muted); display: block; margin-top: 6px; }
+  button { width: 100%; margin-top: 18px; padding: 13px; font-size: 1rem; font-weight: 600; border: 0; border-radius: 10px; cursor: pointer; background: var(--brand); color: var(--brand-ink); }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 10px; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .err { color: var(--warn); margin-top: 12px; font-size: .92rem; min-height: 1.2em; }
+  .code { font: 700 2rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-align: center; background: var(--code-bg); border-radius: 12px; padding: 22px 8px; margin: 8px 0 4px; user-select: all; }
+  ol { padding-left: 20px; color: var(--muted); font-size: .93rem; margin: 14px 0 0; }
+  ol b { color: var(--ink); }
+  .hidden { display: none; }
+  .big { font-size: 2.2rem; text-align: center; margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <span id="pill" class="pill">checking…</span>
+  <h1 id="title">WhatsApp Bot</h1>
+  <p class="sub">Pairing code vechu unga WhatsApp-a bot ku link pannunga.</p>
+
+  <!-- 1. form -->
+  <section id="v-form" class="hidden">
+    <form id="form" autocomplete="off">
+      <label for="number">WhatsApp number (country code oda)</label>
+      <input id="number" inputmode="numeric" placeholder="919876543210" required>
+      <small>+ , space, dash ellam vendaam. India = 91 la start aagum.</small>
+      <div id="pw-row" class="hidden">
+        <label for="password">Password</label>
+        <input id="password" type="password">
+      </div>
+      <button id="go" type="submit">Get pairing code</button>
+    </form>
+  </section>
+
+  <!-- 2. code -->
+  <section id="v-code" class="hidden">
+    <div id="code" class="code" aria-live="polite">----</div>
+    <small style="text-align:center">Idha unga phone la 2 nimidathukkulla type pannunga</small>
+    <ol>
+      <li>WhatsApp open pannunga → <b>Settings → Linked devices</b></li>
+      <li><b>Link a device</b> → keezha irukkura <b>Link with phone number instead</b></li>
+      <li>Mela irukkura code-a enter pannunga</li>
+    </ol>
+    <button id="copy" class="ghost" type="button">Copy code</button>
+    <button id="again" class="ghost" type="button">Puthu code vendum</button>
+  </section>
+
+  <!-- 3. connected -->
+  <section id="v-open" class="hidden">
+    <div class="big">✅</div>
+    <p style="text-align:center;margin:0">Bot connected: <b id="who"></b></p>
+    <ol>
+      <li>WhatsApp la <b>unga own number chat (Message yourself)</b> poi paarunga — <b>SESSION_ID</b> vandhirukkum</li>
+      <li>Adha copy pannitu Render → <b>Environment</b> → <code>SESSION_ID</code> la paste pannunga</li>
+      <li>Save pannunga — ippo bot eppavum login la irukkum</li>
+    </ol>
+  </section>
+
+  <p id="err" class="err" role="alert"></p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const views = ['form', 'code', 'open']
+let showingCode = false
+let timer
+
+function show(v) { views.forEach((x) => $('v-' + x).classList.toggle('hidden', x !== v)) }
+function setErr(t) { $('err').textContent = t || '' }
+
+async function poll() {
+  try {
+    const s = await (await fetch('/api/status', { cache: 'no-store' })).json()
+    $('title').textContent = s.botName
+    document.title = s.botName + ' · Pairing'
+    $('pw-row').classList.toggle('hidden', !s.passwordRequired)
+    $('pill').textContent = s.status === 'open' ? 'connected' : s.status
+    $('pill').classList.toggle('ok', s.status === 'open')
+
+    if (s.status === 'open') {
+      showingCode = false
+      $('who').textContent = '+' + s.user
+      show('open')
+    } else if (s.status === 'pairing' && showingCode) {
+      show('code')
+    } else if (s.status === 'connecting') {
+      showingCode = false
+      show('form')
+      setErr('Saved session la login aagitu irukku… konjam wait pannunga.')
+    } else {
+      if (showingCode) setErr(s.lastError || 'Code expire aayiduchu. Puthu code vaangunga.')
+      else if (s.lastError) setErr(s.lastError)
+      showingCode = false
+      show('form')
+    }
+  } catch { setErr('Server reach aagala, retry pannitu irukken…') }
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  setErr('')
+  $('go').disabled = true
+  $('go').textContent = 'Code vaangitu irukken…'
+  try {
+    const r = await fetch('/api/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ number: $('number').value, password: $('password').value })
+    })
+    const d = await r.json()
+    if (!r.ok) throw new Error(d.error || 'Failed')
+    $('code').textContent = d.code
+    showingCode = true
+    show('code')
+  } catch (err) { setErr(err.message) }
+  $('go').disabled = false
+  $('go').textContent = 'Get pairing code'
+})
+
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('code').textContent.replace(/-/g, '')); $('copy').textContent = 'Copied ✓' }
+  catch { $('copy').textContent = 'Long-press the code to copy' }
+  setTimeout(() => ($('copy').textContent = 'Copy code'), 2000)
+})
+$('again').addEventListener('click', () => { showingCode = false; setErr(''); show('form') })
+
+poll()
+timer = setInterval(poll, 3000)
+</script>
+</body>
+</html>
